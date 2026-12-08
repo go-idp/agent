@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/go-idp/agent/server"
@@ -126,6 +127,39 @@ func RegistryServer(app *cli.MultipleProgram) {
 				Usage:   "Auto report command status",
 				EnvVars: []string{"CAAS_AUTO_REPORT"},
 			},
+			&cli.BoolFlag{
+				Name:    "disable-tunnel",
+				Usage:   "Disable TCP over WebSocket tunnel endpoint",
+				EnvVars: []string{"CAAS_DISABLE_TUNNEL"},
+			},
+			&cli.StringFlag{
+				Name:    "tunnel-path",
+				Usage:   "specify tunnel websocket path",
+				EnvVars: []string{"CAAS_TUNNEL_PATH"},
+				Value:   server.DefaultTunnelPath,
+			},
+			&cli.StringFlag{
+				Name:    "tunnel-allowed-ports",
+				Usage:   "specify tunnel allowed target ports, comma separated (default: 3306,5432,6379,27017,1433,1521)",
+				EnvVars: []string{"CAAS_TUNNEL_ALLOWED_PORTS"},
+			},
+			&cli.StringFlag{
+				Name:    "tunnel-allowed-cidrs",
+				Usage:   "specify tunnel allowed target cidrs, comma separated (default: any non-reserved address)",
+				EnvVars: []string{"CAAS_TUNNEL_ALLOWED_CIDRS"},
+			},
+			&cli.Int64Flag{
+				Name:    "tunnel-dial-timeout",
+				Usage:   "specify tunnel dial target timeout, in seconds",
+				EnvVars: []string{"CAAS_TUNNEL_DIAL_TIMEOUT"},
+				Value:   server.DefaultTunnelDialTimeout,
+			},
+			&cli.Int64Flag{
+				Name:    "tunnel-max-connections",
+				Usage:   "specify max concurrent tunnel connections",
+				EnvVars: []string{"CAAS_TUNNEL_MAX_CONNECTIONS"},
+				Value:   server.DefaultTunnelMaxConnections,
+			},
 		},
 		Action: func(ctx *cli.Context) (err error) {
 			cfg := &server.Config{}
@@ -220,6 +254,51 @@ func RegistryServer(app *cli.MultipleProgram) {
 
 			if v := ctx.Bool("auto-report"); v {
 				cfg.IsAutoReport = true
+			}
+
+			if v := ctx.Bool("disable-tunnel"); v {
+				cfg.IsTunnelDisabled = true
+			}
+
+			if v := ctx.String("tunnel-path"); v != "" {
+				cfg.TunnelPath = v
+			}
+
+			if v := ctx.String("tunnel-allowed-ports"); v != "" {
+				cfg.TunnelAllowedPorts = nil
+				for _, item := range strings.Split(v, ",") {
+					item = strings.TrimSpace(item)
+					if item == "" {
+						continue
+					}
+
+					port, err := strconv.Atoi(item)
+					if err != nil || port <= 0 || port > 65535 {
+						return fmt.Errorf("invalid tunnel allowed port: %q", item)
+					}
+
+					cfg.TunnelAllowedPorts = append(cfg.TunnelAllowedPorts, port)
+				}
+			}
+
+			if v := ctx.String("tunnel-allowed-cidrs"); v != "" {
+				cfg.TunnelAllowedCIDRs = nil
+				for _, item := range strings.Split(v, ",") {
+					item = strings.TrimSpace(item)
+					if item == "" {
+						continue
+					}
+
+					cfg.TunnelAllowedCIDRs = append(cfg.TunnelAllowedCIDRs, item)
+				}
+			}
+
+			if v := ctx.Int64("tunnel-dial-timeout"); v != 0 {
+				cfg.TunnelDialTimeout = v
+			}
+
+			if v := ctx.Int64("tunnel-max-connections"); v != 0 {
+				cfg.TunnelMaxConnections = v
 			}
 
 			if cfg.Port == 0 {

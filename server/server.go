@@ -224,6 +224,36 @@ func (s *server) Run() error {
 		opt.Server = wsServer
 	})
 
+	// TCP over WebSocket（Agent 隧道）：平台经此把远端数据库端口转发到本机本地监听。
+	// fail closed：未配置 client_id/client_secret 时直接不挂载，避免裸奔。
+	capabilities := []string{"exec", "files", "terminal"}
+	if s.cfg.ClientID == "" && s.cfg.ClientSecret == "" {
+		logger.Warnf("[tunnel] skipped: client_id/client_secret is not configured")
+	} else if s.cfg.IsTunnelDisabled {
+		logger.Infof("[tunnel] disabled by configuration")
+	} else {
+		tunnelPath := s.cfg.TunnelPath
+		if tunnelPath == "" {
+			tunnelPath = DefaultTunnelPath
+		}
+
+		tunnelServer, err := websocket.NewServer()
+		if err != nil {
+			return err
+		}
+
+		createTunnelService(s.cfg)(tunnelServer)
+
+		app.WebSocket(tunnelPath, func(opt *zoox.WebSocketOption) {
+			opt.Server = tunnelServer
+
+			opt.Middlewares = append(opt.Middlewares, authMiddleware)
+		})
+
+		capabilities = append(capabilities, "tunnel")
+		logger.Infof("[tunnel] mounted at %s", tunnelPath)
+	}
+
 	{ // Web Terminal
 		app.Get(s.cfg.TerminalPath, authMiddleware, func(ctx *zoox.Context) {
 			ctx.HTML(200, terminal.RenderXTerm(zoox.H{
@@ -300,11 +330,12 @@ func (s *server) Run() error {
 	runningAt := datetime.Now().Format("YYYY-MM-DD HH:mm:ss")
 	app.Get("/", func(ctx *zoox.Context) {
 		ctx.JSON(200, zoox.H{
-			"title":       "idp agent",
-			"description": "the agent of idp",
-			"version":     agent.Version,
-			"state":       state,
-			"running_at":  runningAt,
+			"title":        "idp agent",
+			"description":  "the agent of idp",
+			"version":      agent.Version,
+			"capabilities": capabilities,
+			"state":        state,
+			"running_at":   runningAt,
 		})
 	})
 

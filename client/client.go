@@ -83,6 +83,10 @@ type Config struct {
 
 	// Mode is the mode of client, can be "pipeline" or "command"
 	Mode string `config:"mode"`
+
+	// TunnelPath is the websocket path of agent tunnel, default: /tunnel
+	//	platform uses it to open TCP tunnels via agent
+	TunnelPath string `config:"tunnel_path"`
 }
 
 type client struct {
